@@ -1,6 +1,7 @@
 import { joinSession, createCanvas, CanvasError } from "@github/copilot-sdk/extension";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import manifest from "./extension.json" with { type: "json" };
 import { Connection } from "./lib/connection.mjs";
 import { Store } from "./lib/store.mjs";
 import { Cache } from "./lib/cache.mjs";
@@ -18,11 +19,9 @@ const store = new Store(stateDir), cache = new Cache(stateDir);
 const prs = new PrReader();
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
-const string = { type: "string", minLength: 1 };
-const schema = (properties = {}, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, properties, required });
-const scopeSchema = schema({ kind: { type: "string", enum: ["project", "jql", "filter"] }, value: { type: "string", maxLength: 4000 } }, ["kind"]);
-const action = (name, description, inputSchema, run) => ({
-    name, description, inputSchema,
+const [canvasManifest] = manifest.canvases;
+const action = (definition, run) => ({
+    ...definition,
     handler: async ctx => {
         const entry = panels.get(ctx.instanceId);
         // A panel still opening answers once it is open.
@@ -32,6 +31,23 @@ const action = (name, description, inputSchema, run) => ({
         catch (error) { throw new CanvasError("workbench_action_failed", error.message); }
     },
 });
+const actionHandlers = {
+    get_state: w => w.snapshot(),
+    refresh_catalog: w => w.catalog({ fresh: true }),
+    select_project: (w, input) => w.select(input),
+    apply_scope: (w, input) => w.applyScope(input),
+    load_more: w => w.loadMore(),
+    configure_repository: (w, input) => w.map(input),
+    refresh: w => w.refresh({ fresh: true }),
+    refresh_execution: (w, input) => w.refreshExecution(input),
+    refresh_trace: (w, input) => w.refreshTrace(input.nodeId),
+    link_session: (w, input) => w.linkSession(input),
+    claim_request: (w, input) => w.claimRequest(input),
+    record_session: (w, input) => w.recordSession(input),
+    fail_request: (w, input) => w.failRequest(input),
+    record_navigation: (w, input) => w.hostActions.acknowledge(input),
+    inspect_connections: async w => (await w.gateway.metadata()).filter(t => /Jira|Atlassian|list_repositories|list_projects|get_session|list_sessions|navigate_to/.test(t.name)).map(t => ({ name: t.name, mcpToolName: t.mcpToolName })),
+};
 
 let connection, updaterReady = null;
 // One updater per extension process, shared by its panels and checking only while one is open. Memoized as a
@@ -68,26 +84,13 @@ async function openPanel(ctx, entry) {
 
 const session = await joinSession({
     canvases: [createCanvas({
-        id: "jira-workbench", displayName: "Jira Workbench",
-        description: "Browse any Jira project's hierarchy and trace issues to Copilot sessions and GitHub PRs; Jira read-only.",
-        inputSchema: schema({ cloudId: string, jiraProjectId: string }, []),
-        actions: [
-            action("get_state", "Read the hierarchy, durable trace links, queued launches and source freshness.", schema(), w => w.snapshot()),
-            action("refresh_catalog", "Discover accessible Jira sites and Copilot repository projects.", schema(), w => w.catalog({ fresh: true })),
-            action("select_project", "Load the first bounded page of a Jira project's saved working scope.", schema({ cloudId: string, jiraProjectId: string }), (w, input) => w.select(input)),
-            action("apply_scope", "Apply and persist a Project, JQL or saved filter scope within the selected project, then load its first 100 items.", scopeSchema, (w, input) => w.applyScope(input)),
-            action("load_more", "Load the next working-set page using Jira's continuation; preserve loaded data on failure.", schema(), w => w.loadMore()),
-            action("configure_repository", "Save the separate Copilot repository mapping for the selected Jira project.", schema({ copilotProjectId: string }), (w, input) => w.map(input)),
-            action("refresh", "Refresh Jira hierarchy; preserve but mark stale data on failure.", schema(), w => w.refresh({ fresh: true })),
-            action("refresh_execution", "Reconcile linked session intervention signals and GitHub evidence for this project.", schema({ source: { type: "string", enum: ["all", "sessions", "github"] } }, []), (w, input) => w.refreshExecution(input)),
-            action("refresh_trace", "Verify sessions, PRs and checks for a hierarchy item.", schema({ nodeId: string }), (w, input) => w.refreshTrace(input.nodeId)),
-            action("link_session", "Link an existing app session to an issue ID or project node after checking repository identity.", schema({ nodeId: string, sessionId: string }), (w, input) => w.linkSession(input)),
-            action("claim_request", "Claim a queued Workbench launch before creating its session; create one only when this returns status claimed.", schema({ requestId: string }), (w, input) => w.claimRequest(input)),
-            action("record_session", "Record the actual session returned by create_session for a queued Workbench launch.", schema({ requestId: string, sessionId: string }), (w, input) => w.recordSession(input)),
-            action("fail_request", "Record why a queued session launch could not be completed.", schema({ requestId: string, message: string }), (w, input) => w.failRequest(input)),
-            action("record_navigation", "Acknowledge the actual native navigation result for a queued fallback request.", schema({ requestId: string, ok: { type: "boolean" }, message: string }), (w, input) => w.hostActions.acknowledge(input)),
-            action("inspect_connections", "List available integration tool names for troubleshooting; does not execute them.", schema(), async w => (await w.gateway.metadata()).filter(t => /Jira|Atlassian|list_repositories|list_projects|get_session|list_sessions|navigate_to/.test(t.name)).map(t => ({ name: t.name, mcpToolName: t.mcpToolName }))),
-        ],
+        ...canvasManifest,
+        actions: canvasManifest.actions.map(definition => {
+            if (!Object.hasOwn(actionHandlers, definition.name)) {
+                throw new Error(`Missing handler for declared canvas action "${definition.name}".`);
+            }
+            return action(definition, actionHandlers[definition.name]);
+        }),
         open: async ctx => {
             let entry = panels.get(ctx.instanceId);
             // Registered before the first await, so a second open of this panel, or its close, finds it.

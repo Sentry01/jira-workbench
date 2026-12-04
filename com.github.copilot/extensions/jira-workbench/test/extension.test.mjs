@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { Updater } from "../lib/updater.mjs";
 import { Workbench } from "../lib/workbench.mjs";
 import { Connection } from "../lib/connection.mjs";
+import manifest from "../extension.json" with { type: "json" };
 import { fakeRuntime, SITE } from "./fake-runtime.mjs";
 
 // Finding M-2: extension.mjs's panel lifecycle, loaded with a stub SDK (test/fake-sdk.mjs) and the fake runtime.
@@ -109,4 +110,24 @@ test("panels opened together on a cold process share one Updater", async () => {
     assert.equal(connection.panels.size, 0);
     assert.deepEqual(await Promise.all([a.url, b.url].map(listening)), [false, false]);
     await settle();
+});
+
+test("extension.json matches the canvas definition registered by extension.mjs", async () => {
+    const { canvas } = await load("manifest");
+    assert.equal(manifest.schemaVersion, 1);
+    assert.equal(manifest.initialization, "module");
+    assert.equal(manifest.canvases.length, 1);
+    const [declared] = manifest.canvases;
+    const { actions, open, onClose, ...registered } = canvas;
+    const { actions: declaredActions, ...declaredMeta } = declared;
+    assert.deepEqual(registered, declaredMeta);
+    assert.equal(typeof open, "function");
+    assert.equal(typeof onClose, "function");
+    assert.deepEqual(
+        actions.map(({ handler, ...meta }) => {
+            assert.equal(typeof handler, "function");
+            return meta;
+        }),
+        declaredActions,
+    );
 });
