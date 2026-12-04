@@ -168,7 +168,8 @@ states. None of them means the work is done.
 
 ```text
 com.github.copilot/extensions/jira-workbench/   The installable canvas; this is what you share
-  extension.mjs              Entry point; declares the canvas and its actions
+  extension.json             Declarative canvas manifest for pre-launch discovery
+  extension.mjs              Entry point; attaches handlers to the declared canvas
   lib/                       Gateway, model, execution classifier, briefs, store, server, updater, plus:
     connection.mjs           The one supervisor of the Atlassian MCP connection
     workbench.mjs            Panel state; hands launches and traces to the two modules below

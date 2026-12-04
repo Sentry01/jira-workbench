@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "jira-workbench",
+      "displayName": "Jira Workbench",
+      "description": "Browse any Jira project's hierarchy and trace issues to Copilot sessions and GitHub PRs; Jira read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "jiraProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": []
+      },
+      "actions": [
+        {
+          "name": "get_state",
+          "description": "Read the hierarchy, durable trace links, queued launches and source freshness.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        {
+          "name": "refresh_catalog",
+          "description": "Discover accessible Jira sites and Copilot repository projects.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        {
+          "name": "select_project",
+          "description": "Load the first bounded page of a Jira project's saved working scope.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cloudId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "jiraProjectId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "cloudId",
+              "jiraProjectId"
+            ]
+          }
+        },
+        {
+          "name": "apply_scope",
+          "description": "Apply and persist a Project, JQL or saved filter scope within the selected project, then load its first 100 items.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "jql",
+                  "filter"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        {
+          "name": "load_more",
+          "description": "Load the next working-set page using Jira's continuation; preserve loaded data on failure.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        {
+          "name": "configure_repository",
+          "description": "Save the separate Copilot repository mapping for the selected Jira project.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "copilotProjectId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "copilotProjectId"
+            ]
+          }
+        },
+        {
+          "name": "refresh",
+          "description": "Refresh Jira hierarchy; preserve but mark stale data on failure.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        },
+        {
+          "name": "refresh_execution",
+          "description": "Reconcile linked session intervention signals and GitHub evidence for this project.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "sessions",
+                  "github"
+                ]
+              }
+            },
+            "required": []
+          }
+        },
+        {
+          "name": "refresh_trace",
+          "description": "Verify sessions, PRs and checks for a hierarchy item.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "nodeId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "nodeId"
+            ]
+          }
+        },
+        {
+          "name": "link_session",
+          "description": "Link an existing app session to an issue ID or project node after checking repository identity.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "nodeId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sessionId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "nodeId",
+              "sessionId"
+            ]
+          }
+        },
+        {
+          "name": "claim_request",
+          "description": "Claim a queued Workbench launch before creating its session; create one only when this returns status claimed.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "requestId"
+            ]
+          }
+        },
+        {
+          "name": "record_session",
+          "description": "Record the actual session returned by create_session for a queued Workbench launch.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sessionId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "requestId",
+              "sessionId"
+            ]
+          }
+        },
+        {
+          "name": "fail_request",
+          "description": "Record why a queued session launch could not be completed.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "requestId",
+              "message"
+            ]
+          }
+        },
+        {
+          "name": "record_navigation",
+          "description": "Acknowledge the actual native navigation result for a queued fallback request.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "requestId",
+              "ok",
+              "message"
+            ]
+          }
+        },
+        {
+          "name": "inspect_connections",
+          "description": "List available integration tool names for troubleshooting; does not execute them.",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          }
+        }
+      ]
+    }
+  ]
+}
